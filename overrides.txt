@@ -1,0 +1,5 @@
+# Intel Macs only: CrewAI asks for lancedb>=0.33, which has no Intel macOS build.
+# LaunchScout does not use CrewAI memory, the only feature that loads lancedb.
+lancedb==0.25.3; sys_platform == "darwin" and platform_machine == "x86_64"
+# An override replaces the requirement everywhere, so restate it for other platforms.
+lancedb>=0.33.0,<1.0.0; sys_platform != "darwin" or platform_machine != "x86_64"

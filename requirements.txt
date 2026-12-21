@@ -1,0 +1,5 @@
+crewai[tools,anthropic,google-genai,litellm]==1.15.54
+crewai-tools==1.15.54
+streamlit==1.68.0
+python-dotenv>=1.2.2,<2
+pytest>=8
