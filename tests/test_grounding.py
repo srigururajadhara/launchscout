@@ -215,3 +215,16 @@ def test_bare_amount_in_a_price_column_must_be_in_the_source(meals, section):
     )
     row = g.clean(table, meals).splitlines()[-1]
     assert row == f"| Tiffin House | not found | 2 outlets {src(A)} |"
+
+
+def test_escaped_pipe_stays_inside_its_table_cell(ledger):
+    table = (
+        "| Competitor | Price | Channel |\n|---|---|---|\n"
+        f"| Acme | $49 \\| mo {src(A)} | Instagram {src(A)} |"
+    )
+    assert g.clean(table, ledger) == table
+
+
+def test_row_with_the_wrong_number_of_cells_is_reported():
+    broken = GOOD.replace("| Acme | not found |", "| Acme | $120 | mo | not found |")
+    assert g.check_report(broken, ["Acme"])

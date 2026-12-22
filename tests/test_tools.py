@@ -102,3 +102,32 @@ def test_rank_and_url_numbers_are_not_recorded_as_source_text(monkeypatch):
     ledger = Ledger()
     tools.RecordingSearchTool(ledger=ledger)._run(search_query="meals")
     assert ledger.text(link).split() == ["Acme", "Rs", "150"]
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        '<div class="trusted-item hide">$10</div>',
+        '<div class="w-condition-invisible">$10</div>',
+        '<div class="hidden">$10</div>',
+        "<div hidden>$10</div>",
+        '<div style="display: none">$10</div>',
+        '<div style="visibility:hidden"><p>$10</p></div>',
+        '<div class="hide"><div class="hide">$10</div></div>',
+        "<template>$10</template><script>var p='$10'</script><style>a:after{content:'$10'}</style>",
+    ],
+)
+def test_text_a_visitor_cannot_see_is_not_recorded(monkeypatch, hidden):
+    html = f"<body>{hidden}<p>$98 per month</p></body>"
+    monkeypatch.setattr(tools, "safe_get", lambda *a, **k: Reply(html=html))
+    ledger = Ledger()
+    tools.RecordingScrapeTool(ledger=ledger)._run(website_url="https://acme.example")
+    assert ledger.text("https://acme.example").split() == ["$98", "per", "month"]
+
+
+def test_responsive_classes_that_show_on_desktop_are_kept(monkeypatch):
+    html = '<div class="hidden md:block">$98</div>'
+    monkeypatch.setattr(tools, "safe_get", lambda *a, **k: Reply(html=html))
+    ledger = Ledger()
+    tools.RecordingScrapeTool(ledger=ledger)._run(website_url="https://acme.example")
+    assert "$98" in ledger.text("https://acme.example")

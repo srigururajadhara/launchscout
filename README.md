@@ -3,6 +3,8 @@
 Competitor research for a new business. Enter an idea, a city and a target customer, and four
 CrewAI agents produce a short report in which every fact carries a source link or reads "not found".
 
+![LaunchScout showing the four agents' findings and the finished report](docs/screenshot.png)
+
 | Agent | Job | Tools |
 |---|---|---|
 | Market Researcher | 3-5 competitors with price, offers, channels | web search, page reader |
@@ -51,6 +53,12 @@ python -m pytest
 | Target customer | Office workers aged 25 to 45 |
 | Known competitors | (leave blank) |
 
+## Sample output
+
+[examples/sample_report.md](examples/sample_report.md) is the unedited report from a real run of the
+sample input with `openai/gpt-6-luna`, on 21 December 2026. Prices and pages change, so a new run
+will differ.
+
 ## Report sections
 
 Key Competitors (table: Competitor, Price, Channel, Strength, Weakness), Customer Complaints,
@@ -63,13 +71,18 @@ Offers and the full comparison matrix appear in the agents' findings on screen.
 The code, not just the prompts, enforces these rules on every agent's output:
 
 - A link counts only if a search returned it, or the page was read with an HTTP 2xx status, in this run.
+- Text hidden on a page is ignored. Prices hidden only by a site's stylesheet rules can still slip through.
 - A price must appear, with the same currency, in the text retrieved from the page it cites.
   In a `Price` bullet or column, a number without a currency must appear there too.
 - Anything else reads "not found". The Sources section is built by the code.
 - The app's own advice is labelled `Recommendation:` or `Proposed:`.
 
 **Limitation:** the check cannot tell whether a real page actually supports a claim that is not a
-price, or whether a price belongs to the product named. Open the sources before acting on the report.
+price, or whether a price belongs to the product named. It also does not judge how good a source is,
+and the summary may say "reviewers" where the page shows a single review. Open the sources before
+acting on the report.
+
+A run makes many searches: the sample input used roughly 60 to 100 Serper queries per run.
 
 ## Why `report.md` is saved with `output_file`, not `FileWriterTool`
 

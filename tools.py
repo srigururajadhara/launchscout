@@ -12,6 +12,28 @@ from grounding import Ledger
 MAX_CHARS = 8000  # page text handed to the agent; the ledger keeps all of it
 
 
+def _is_hidden(tag) -> bool:
+    if tag.name in ("script", "style", "noscript", "template") or tag.has_attr("hidden"):
+        return True
+    style = tag.get("style", "").replace(" ", "").lower()
+    if "display:none" in style or "visibility:hidden" in style:
+        return True
+    classes = set(tag.get("class", []))
+    if classes & {"hide", "w-condition-invisible"}:
+        return True
+    # "hidden md:block" style classes show the element on wider screens.
+    shown_later = any(c.endswith((":block", ":flex", ":grid", ":inline")) for c in classes)
+    return "hidden" in classes and not shown_later
+
+
+def _visible_text(html: str) -> str:
+    """The page's text without what a visitor cannot see, such as expired offers."""
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup.find_all(_is_hidden):
+        tag.extract()
+    return " ".join(soup.get_text(" ").split())
+
+
 class RecordingSearchTool(SerperDevTool):
     ledger: Ledger = Field(exclude=True)
     model_config = {"arbitrary_types_allowed": True}
@@ -61,7 +83,7 @@ class RecordingScrapeTool(ScrapeWebsiteTool):
             if not 200 <= page.status_code < 300:
                 return f"Could not read page: HTTP {page.status_code}."
             page.encoding = page.apparent_encoding
-            text = " ".join(BeautifulSoup(page.text, "html.parser").get_text(" ").split())
+            text = _visible_text(page.text)
         except Exception as error:
             return f"Could not read page: {type(error).__name__}."
         self.ledger.add(url, text)

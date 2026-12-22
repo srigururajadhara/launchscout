@@ -170,7 +170,8 @@ def _clean_unit(text, ledger, advice, price=False):
 
 
 def _cells(line):
-    return [c.strip() for c in line.strip().strip("|").split("|")]
+    inner = re.sub(r"^\||(?<!\\)\|$", "", line.strip())
+    return [c.strip() for c in re.split(r"(?<!\\)\|", inner)]
 
 
 def _row(cells):
@@ -331,6 +332,8 @@ def check_table(markdown, section, names, columns=None):
     header = _cells(rows[0])
     if columns and header != columns:
         return [f"'## {section}' table columns must be exactly: {' | '.join(columns)}"]
+    if any(len(_cells(r)) != len(header) for r in rows[2:]):
+        return [f"'## {section}' rows need {len(header)} cells; write any '|' inside a cell as '\\|'"]
     listed = [_plain_name(_cells(r)[0]) for r in rows[2:]]
     wanted = [_plain_name(n) for n in names]
     if sorted(listed) != sorted(wanted):

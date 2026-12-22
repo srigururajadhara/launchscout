@@ -20,6 +20,7 @@ Rules for every answer:
 - If you cannot find something, write exactly: not found. Never guess or invent.
 - Copy prices exactly as the source writes them, with the same currency. Never convert.
 - Use plain Markdown in the exact layout asked for, with no code fences.
+- Inside a table cell, write any "|" character as "\\|".
 """
 
 ADVICE_RULES = """
