@@ -65,7 +65,7 @@ Kitchen's "from ₹180 per meal" is a starting price for diet meals, and the two
 single dishes, not meal boxes. Weaknesses and complaints are "not found" for two of the three
 competitors.
 
-The screenshot at the top comes from an earlier run of a different input (a yoga studio in Austin).
+The screenshot at the top is a separate run of the same input, taken in the app on 22 December 2026. Search results vary, so it shows different competitors and prices from the sample report. In it, Millet Express's "₹200 for two" is a restaurant price for two people, not a meal-box price, and only two of its three competitors have a price.
 
 ## Report sections
 
