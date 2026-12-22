@@ -48,16 +48,24 @@ python -m pytest
 
 | Field | Value |
 |---|---|
-| Business idea | Yoga studio with early-morning and lunchtime classes |
-| City | Austin, Texas |
-| Target customer | Office workers aged 25 to 45 |
+| Business idea | Healthy millet meal box service |
+| City | Coimbatore |
+| Target customer | Working professionals |
 | Known competitors | (leave blank) |
 
 ## Sample output
 
 [examples/sample_report.md](examples/sample_report.md) is the unedited report from a real run of the
-sample input with `openai/gpt-6-luna`, on 21 December 2026. Prices and pages change, so a new run
+sample input with `openai/gpt-6-luna`, on 22 December 2026. Prices and pages change, so a new run
 will differ.
+
+Read it as a starting point, not as finished advice. The source check proves that each price appears
+on the page it cites, not that the price is for a comparable product. In this report, Mummy's Cloud
+Kitchen's "from ₹180 per meal" is a starting price for diet meals, and the two Swiggy prices are for
+single dishes, not meal boxes. Weaknesses and complaints are "not found" for two of the three
+competitors.
+
+The screenshot at the top comes from an earlier run of a different input (a yoga studio in Austin).
 
 ## Report sections
 
