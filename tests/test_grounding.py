@@ -61,6 +61,23 @@ def test_url_matching_ignores_trailing_slash_and_fragment(ledger):
     assert g.clean(line, ledger) == line
 
 
+def test_url_matching_treats_www_and_bare_host_as_the_same_site():
+    led = g.Ledger()
+    led.add("https://www.example.com/plans", "Monthly plan $49")
+    bare = "https://example.com/plans"
+    assert bare in led
+    assert "$49" in led.text(bare)
+    line = f"- Price: $49 {src(bare)}"
+    assert g.clean(line, led) == line
+
+
+def test_www_match_does_not_make_other_hosts_or_paths_match():
+    led = g.Ledger()
+    led.add("https://www.example.com/plans", "Monthly plan $49")
+    assert "https://example.com/other" not in led
+    assert "https://shop.example.com/plans" not in led
+
+
 def test_failed_read_is_not_citable():
     led = g.Ledger()  # nothing recorded for a failed read
     assert g.clean(f"- Likes: trainers {src(A)}", led) == "- Likes: not found"

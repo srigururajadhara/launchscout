@@ -58,9 +58,10 @@ _SENTENCE_END = re.compile(
 
 def _normalise_url(url):
     parts = urlsplit(url.rstrip(".,;:!?"))
-    return urlunsplit(
-        (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), parts.query, "")
-    )
+    host = parts.netloc.lower()
+    if host.startswith("www."):  # www.x.com and x.com are the same site
+        host = host[4:]
+    return urlunsplit((parts.scheme.lower(), host, parts.path.rstrip("/"), parts.query, ""))
 
 
 class Ledger:
