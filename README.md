@@ -3,7 +3,7 @@
 Competitor research for a new business. Enter an idea, a city and a target customer, and four
 CrewAI agents produce a short report in which every fact carries a source link or reads "not found".
 
-![LaunchScout showing the four agents' findings and the finished report](docs/screenshot.png)
+![LaunchScout showing the filled form, the four finished agents, summary counts and the report table](docs/screenshot.png)
 
 | Agent | Job | Tools |
 |---|---|---|
@@ -65,7 +65,7 @@ Kitchen's "from ₹180 per meal" is a starting price for diet meals, and the two
 single dishes, not meal boxes. Weaknesses and complaints are "not found" for two of the three
 competitors.
 
-The screenshot at the top is a separate run of the same input, taken in the app on 22 December 2026. Search results vary, so it shows different competitors and prices from the sample report. In it, Millet Express's "₹200 for two" is a restaurant price for two people, not a meal-box price, and only two of its three competitors have a price.
+The screenshot at the top is a separate run, taken in the app on 23 December 2026 with the input from the **Try the millet example** button (healthy millet meal boxes delivered for lunch, Coimbatore, office workers aged 25 to 40). Search results vary, so it shows different competitors and prices from the sample report. Only Mummy's Cloud Kitchen's "from ₹180 per meal" is a price for diet meals, and it is a starting price; the other three prices in that run are for single dishes, not meal boxes.
 
 ## Report sections
 
