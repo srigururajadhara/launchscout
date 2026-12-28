@@ -3,7 +3,7 @@
 Competitor research for a new business. Enter an idea, a city and a target customer, and four
 CrewAI agents produce a short report in which every fact carries a source link or reads "not found".
 
-![LaunchScout showing the filled form, the four finished agents, summary counts and the report table](docs/screenshot.png)
+![LaunchScout showing the filled form, the four finished agents, the trust panel and the price chart](docs/screenshot.png)
 
 | Agent | Job | Tools |
 |---|---|---|
@@ -46,31 +46,80 @@ python -m pytest
 
 ## Sample input
 
+Click **Try the millet example**, then choose **Quick**.
+
 | Field | Value |
 |---|---|
-| Business idea | Healthy millet meal box service |
+| Business idea | Healthy millet meal boxes delivered for lunch |
 | City | Coimbatore |
-| Target customer | Working professionals |
+| Target customer | Office workers, age 25 to 40 |
 | Known competitors | (leave blank) |
+| Research depth | Quick |
 
 ## Sample output
 
 [examples/sample_report.md](examples/sample_report.md) is the unedited report from a real run of the
-sample input with `openai/gpt-6-luna`, on 22 December 2026. Prices and pages change, so a new run
-will differ.
+sample input with `openai/gpt-6-luna`, on 27 December 2026. The screenshot at the top is from the
+same run, with the Prices tab open. Prices and pages change, so a new run will differ.
 
-Read it as a starting point, not as finished advice. The source check proves that each price appears
-on the page it cites, not that the price is for a comparable product. In this report, Mummy's Cloud
-Kitchen's "from ₹180 per meal" is a starting price for diet meals, and the two Swiggy prices are for
-single dishes, not meal boxes. Weaknesses and complaints are "not found" for two of the three
-competitors.
+In that run the first pass found no price for Mealzy, so the app searched once more and recovered
+₹15,120. Do not expect that every time: in the two earlier runs that searched again, it found nothing.
 
-The screenshot at the top is a separate run, taken in the app on 23 December 2026 with the input from the **Try the millet example** button (healthy millet meal boxes delivered for lunch, Coimbatore, office workers aged 25 to 40). Search results vary, so it shows different competitors and prices from the sample report. Only Mummy's Cloud Kitchen's "from ₹180 per meal" is a price for diet meals, and it is a starting price; the other three prices in that run are for single dishes, not meal boxes.
+Read the report as a starting point, not as finished advice. The source check proves that each price
+appears on the page it cites, not that the price is for a comparable product:
+
+- Mealzy's ₹15,120 comes from a third-party directory, not Mealzy's own site, and is for a 26-day
+  weight-loss meal plan. The app lists it as "other" and does not chart it.
+- HIL Foods' ₹280 to ₹350 per meal is the only comparable price, charted at its low end.
+- Neither price is stated to be for a millet lunch box.
+- Only two competitors could be verified, and HIL Foods' complaint is a single review.
+
+## Using the results
+
+Pick **Quick**, **Standard** (the default) or **Deep** before you start. The report states which was used.
+
+| Depth | Competitors | Searches per research agent | Steps per agent |
+|---|---|---|---|
+| Quick | up to 3 | 6 | 12 |
+| Standard | up to 5 | 15 | 20 |
+| Deep | up to 8 | 30 | 30 |
+
+Competitors you name are always included, even beyond the limit. If fewer than 3 competitors have a
+price after market research, the app searches once more for each one still missing a price (one
+search and up to two pages each, on top of the limits). A price found this way is kept only if its
+page also names that competitor. Otherwise it stays "not found" and the report says so.
+
+A finished run shows a trust panel (verified facts, "not found", competitors with a price, sources
+used, and what could not be verified), then these tabs:
+
+- **Competitors:** one card each, with source links.
+- **Prices:** charts of per-meal and subscription prices, kept apart by type, currency and period.
+  Every other verified price is listed as "not comparable". The app's own proposal is shown
+  separately and labelled "Proposed".
+- **Proof:** for each cited fact, the text retrieved from its source and a link to it.
+- **Report**, **Agent findings** and **Sources**.
+
+A price's type (per meal, per dish, for two, subscription or other) is read from the words next to
+the amount on the source page, not from the model. Unclear or conflicting wording gives "other". The
+types suit food businesses; most other prices will read "other".
+
+## Exports and past runs
+
+You can download the report as Markdown or PDF and the competitor table as CSV. Each successful run
+is also saved in `runs/<timestamp>/` as `report.md`, `report.pdf`, `competitors.csv` and
+`evidence.json`, and can be reopened from the sidebar without researching again. `runs/` is not
+committed to Git. `evidence.json` holds your inputs, the agents' findings and passages of retrieved
+text, so check it before sharing. It does not hold API keys.
+
+The PDF renders ₹ and Tamil using the Noto fonts in `fonts/` (SIL Open Font License). Other scripts
+and emoji may be missing from it. The PDF uses `fpdf2` and `uharfbuzz`; `pypdf` is used by the tests.
 
 ## Report sections
 
 Key Competitors (table: Competitor, Price, Channel, Strength, Weakness), Customer Complaints,
 Market Gap, Recommended Positioning, 30-Day Launch Plan, Sources.
+
+Lines under the title state the depth and whether an extra price search was made.
 
 Offers and the full comparison matrix appear in the agents' findings on screen.
 
@@ -90,7 +139,7 @@ price, or whether a price belongs to the product named. It also does not judge h
 and the summary may say "reviewers" where the page shows a single review. Open the sources before
 acting on the report.
 
-A run makes many searches: the sample input used roughly 60 to 100 Serper queries per run.
+A run makes many searches. The depth setting caps them: see [Using the results](#using-the-results).
 
 ## Why `report.md` is saved with `output_file`, not `FileWriterTool`
 

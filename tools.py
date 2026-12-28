@@ -36,9 +36,15 @@ def _visible_text(html: str) -> str:
 
 class RecordingSearchTool(SerperDevTool):
     ledger: Ledger = Field(exclude=True)
+    limit: int | None = None  # most searches this tool may send, None for no cap
+    used: int = 0
     model_config = {"arbitrary_types_allowed": True}
 
     def _run(self, **kwargs: Any) -> Any:
+        if self.limit is not None:
+            if self.used >= self.limit:
+                return f"Search limit reached ({self.limit}). Work with the results you already have."
+            self.used += 1
         try:
             results = super()._run(**kwargs)
         except Exception as error:

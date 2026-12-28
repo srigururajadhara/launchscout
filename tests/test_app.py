@@ -172,32 +172,37 @@ def test_example_button_fills_the_form_without_researching(calls):
 def test_successful_run_marks_every_step_done(calls):
     at = submit()
     assert states(at) == ["Done"] * 4
-    assert not at.expander  # the findings are in their tab
+    assert not [e for e in at.expander if e.label.endswith(" found")]  # findings are in their tab
 
 
 def test_tabs_hold_report_findings_and_sources(monkeypatch):
     stub(monkeypatch, MIXED)
     at = submit()
-    report, findings, sources = at.tabs
-    assert [t.label for t in at.tabs] == ["Report", "Agent findings", "Sources"]
+    report, competitors, prices, proof, findings, sources = at.tabs
+    assert [t.label for t in at.tabs] == [
+        "Report", "Competitors", "Prices", "Proof", "Agent findings", "Sources"
+    ]
     assert "Key Competitors" in report.markdown[0].value
     for role in crew.ROLES:
         assert f"findings of {role}" in text(findings)
     assert "https://e.example" in text(sources) and "Market Gap" not in text(sources)
 
 
-def test_tiles_count_what_the_report_sources(monkeypatch):
+def test_trust_panel_counts_and_lists_what_is_unverified(monkeypatch):
     stub(monkeypatch, MIXED)
-    assert tiles(submit()) == {
-        "Competitors found": "3",
-        "Prices with sources": "2",
-        "Distinct sources used": "4",
+    at = submit()
+    assert tiles(at) == {
+        "Verified facts": "4",
+        "Not found": "13",
+        "Competitors priced": "2 of 4",
+        "Sources used": "4",
     }
+    assert "- E: Price, Channel, Strength, Weakness" in text(at)
 
 
-def test_tiles_read_zero_when_nothing_was_verified(monkeypatch):
+def test_trust_panel_reads_zero_when_nothing_was_verified(monkeypatch):
     stub(monkeypatch, "# Report\n## Key Competitors\n\n## Sources\n\nnot found\n")
-    assert list(tiles(submit()).values()) == ["0", "0", "0"]
+    assert list(tiles(submit()).values()) == ["0", "0", "0 of 0", "0"]
 
 
 def test_not_found_cells_are_muted_on_screen_only(monkeypatch):
@@ -229,3 +234,110 @@ def test_injected_markup_is_never_passed_as_raw_html(monkeypatch, fails):
     raw = [m.value for m in at.markdown if m.proto.allow_html]
     assert len(raw) == 1 and raw[0].startswith("<style>") and "alert(" not in raw[0]
     assert not at.get("html")
+
+
+class Verified(str):
+    """A report with the evidence a real run returns."""
+
+    depth = "Quick"
+    price_search = []
+
+
+def evidenced(monkeypatch, passage="Acme lunch ₹180 per meal. Zen ₹200 for two."):
+    from grounding import Ledger
+
+    a, z = "https://a.example/x", "https://z.example/x"
+    report = Verified(f"""# Report
+## Key Competitors
+| Competitor | Price | Channel | Strength | Weakness |
+|---|---|---|---|---|
+| Acme | ₹180 [source]({a}) | not found | not found | not found |
+| Zen | ₹200 [source]({z}) | not found | not found | not found |
+| Nil | not found | not found | not found | not found |
+
+## Recommended Positioning
+- Proposed: ₹150 per box
+
+## Sources
+
+- {a}
+- {z}
+""")
+    report.ledger = Ledger()
+    report.ledger.add(a, passage.split(". ")[0] + " " + passage)
+    report.ledger.add(z, "Zen ₹200 for two")
+    stub(monkeypatch, report)
+    return report
+
+
+def test_depth_defaults_to_standard_and_can_be_chosen(calls):
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    assert at.radio(key="depth").value == "Standard"
+    at.text_input(key="idea").input("yoga")
+    at.text_input(key="city").input("Pune")
+    at.text_input(key="customer").input("workers")
+    at.radio(key="depth").set_value("Quick")
+    button(at, "Research competitors").click().run()
+    assert calls[0]["depth"] == "Quick"
+
+
+def test_competitor_cards_show_price_type_and_links(monkeypatch):
+    evidenced(monkeypatch)
+    at = submit()
+    cards = text(at.tabs[1])
+    assert "per meal" in cards and "for two" in cards and "https://a.example/x" in cards
+    assert [h.value for h in at.tabs[1].subheader] == ["Acme", "Zen", "Nil"]
+
+
+def test_prices_tab_charts_only_comparable_prices_and_labels_the_rest(monkeypatch):
+    evidenced(monkeypatch)
+    prices = submit().tabs[2]
+    shown = text(prices)
+    assert "**Per meal (₹)**" in shown and len(prices.get("vega_lite_chart")) == 1
+    assert "Zen" in shown and "not comparable" in shown
+    assert "Proposed: ₹150 per box" in shown
+
+
+def test_proof_shows_the_retrieved_passage_as_plain_text(monkeypatch):
+    injected = 'Acme ₹180 per meal <script>alert(1)</script> <img src=x onerror="alert(2)">'
+    evidenced(monkeypatch, injected)
+    at = submit()
+    assert not at.exception
+    assert any(injected in t.value for t in at.tabs[3].text)
+    assert not any("<script>" in m.value for m in at.tabs[3].markdown)
+    assert [m.value[:7] for m in at.markdown if m.proto.allow_html] == ["<style>"]
+
+
+def test_three_downloads_are_offered(monkeypatch):
+    evidenced(monkeypatch)
+    labels = [d.proto.label for d in submit().get("download_button")]
+    assert labels == ["Download report.md", "Download report.pdf", "Download competitors.csv"]
+
+
+def test_a_past_run_reopens_without_researching(monkeypatch):
+    evidenced(monkeypatch)
+    submit()
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("reopening must not research")
+
+    monkeypatch.setattr(crew, "run_research", forbidden)
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    [past] = [b for b in at.sidebar.button]
+    assert "yoga studio" in past.label and not at.tabs
+    past.click().run()
+    assert not at.exception and not at.error
+    assert len(at.tabs) == 6 and states(at) == ["Done"] * 4
+    assert "Acme" in text(at.tabs[0]) and len(at.get("download_button")) == 3
+
+
+def test_a_damaged_past_run_is_reported(monkeypatch):
+    import runs
+
+    evidenced(monkeypatch)
+    submit()
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    for path in runs.ROOT.glob("*/evidence.json"):
+        path.write_text("{")
+    at.sidebar.button[0].click().run()
+    assert not at.exception and "cannot be opened" in at.error[0].value

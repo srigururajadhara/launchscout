@@ -3,6 +3,7 @@
 import os
 import re
 
+import altair as alt  # ships with Streamlit
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -10,7 +11,10 @@ load_dotenv()  # before crewai is imported, so it sees the .env settings
 os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
 
 import crew  # noqa: E402
+import evidence as e  # noqa: E402
 import grounding as g  # noqa: E402
+import pricing  # noqa: E402
+import runs  # noqa: E402
 
 REQUIRED = {"idea": "Business idea", "city": "City", "customer": "Target customer"}
 EXAMPLE = {
@@ -75,28 +79,15 @@ def show_progress(stages, running=False, failed=None):
         column.markdown(f"**{role}**\n\n{ICONS[state]} {state}")
 
 
+def label(text):
+    """Text from a run made safe for a widget label, which reads Markdown."""
+    return re.sub(r"([\\`*_\[\]()#!<>$:~|])", r"\\\1", text)
+
+
 def findings(stages):
     for role, output in stages:
         with st.expander(f"{role} found"):
             markdown(output)
-
-
-def section(report, title):
-    body = re.search(rf"^## {title}\s*$(.*?)(?=^## |\Z)", report, re.M | re.S)
-    return body[1].strip() if body else ""
-
-
-def summarize(report):
-    """The three tile counts, read from the verified report."""
-    table = [l for l in section(report, "Key Competitors").splitlines() if l.startswith("|")]
-    rows = table[2:]  # after the header and separator
-    price = g.TABLE_COLUMNS.index("Price")
-    sources = section(report, "Sources").splitlines()
-    return {
-        "Competitors found": sum(bool(g._links(row)) for row in rows),
-        "Prices with sources": sum(bool(g._links(g._cells(row)[price])) for row in rows),
-        "Distinct sources used": sum(line.startswith("- ") for line in sources),
-    }
 
 
 def mute_not_found(text):
@@ -111,22 +102,153 @@ def mute_not_found(text):
     return "\n".join(lines)
 
 
-def show_results(stages, report):
-    for column, (label, count) in zip(st.columns(3), summarize(report).items()):
-        column.metric(label, count, border=True)
-    st.download_button(
-        "Download report.md", report, file_name="report.md",
+def trust_panel(report):
+    trust = e.trust(report)
+    tiles = {
+        "Verified facts": trust["verified"],
+        "Not found": trust["not_found"],
+        "Competitors priced": f"{trust['priced']} of {trust['competitors']}",
+        "Sources used": trust["sources"],
+    }
+    for column, (name, value) in zip(st.columns(len(tiles)), tiles.items()):
+        column.metric(name, value, border=True)
+    if not trust["unverified"]:
+        st.markdown("Everything listed in the report was verified against a source.")
+        return
+    grouped = {}
+    for item in trust["unverified"]:
+        who, _, what = item.partition(": ")
+        grouped.setdefault(who, []).append(what)
+    st.markdown("**Could not be verified**")
+    markdown("\n".join(
+        f"- {who}: {', '.join(what)}" if what[0] else f"- {who}" for who, what in grouped.items()
+    ))
+
+
+def downloads(result):
+    md, pdf, sheet = st.columns(3)
+    md.download_button(
+        "Download report.md", result["report"], file_name="report.md",
         mime="text/markdown", on_click="ignore", type="primary",
     )
-    report_tab, findings_tab, sources_tab = st.tabs(["Report", "Agent findings", "Sources"])
+    if result["pdf"]:
+        pdf.download_button(
+            "Download report.pdf", result["pdf"], file_name="report.pdf",
+            mime="application/pdf", on_click="ignore",
+        )
+    else:
+        pdf.markdown("The PDF is unavailable for this run.")
+    sheet.download_button(
+        "Download competitors.csv", result["csv"], file_name="competitors.csv",
+        mime="text/csv", on_click="ignore",
+    )
+
+
+def competitor_cards(report, records):
+    rows = e.table(report)
+    if not rows:
+        st.markdown("No competitors could be verified.")
+    for row in rows:
+        name = g._display_name(row.get("Competitor", ""))
+        types = dict.fromkeys(r["type"] for r in records if r["competitor"] == name)
+        with st.container(border=True):
+            st.subheader(label(name), anchor=False)
+            for field, value in row.items():
+                if field == "Competitor":
+                    continue
+                if g._is_blank(value):
+                    value = f":gray[{g.NOT_FOUND}]"
+                elif field == "Price" and types:
+                    value += f" · {', '.join(types)}"
+                markdown(f"**{field}:** {value}")
+
+
+def price_views(report, records):
+    groups = pricing.charts(records)
+    if not groups:
+        st.markdown("No verified price is per meal or a subscription, so there is nothing to chart.")
+    for title, bars in groups.items():
+        starting = {r["competitor"] for r in records if r["from"]}
+        st.markdown(f"**{title}**")
+        names = [f"{n} (from)" if n in starting else n for n in bars]
+        rows = [{"Competitor": n, "Price": v} for n, v in zip(names, bars.values())]
+        chart = alt.Chart(alt.Data(values=rows)).mark_bar(color="#0F5E63").encode(
+            x=alt.X("Price:Q"),
+            # A wide label limit so competitor names are not cut off.
+            y=alt.Y("Competitor:N", title=None, axis=alt.Axis(labelLimit=240)),
+            tooltip=["Competitor:N", "Price:Q"],
+        )
+        st.altair_chart(chart, width="stretch")
+    if records:
+        st.markdown("**Verified prices**")
+        markdown("\n".join(
+            f"- {r['competitor']}: "
+            + (r["text"] if r["amount"] is None else f"{r['currency']}{r['amount']:g}")
+            + f" · {r['type']}"
+            + ("" if r["comparable"] else " · not comparable")
+            + " · " + " ".join(f"[source]({u})" for u in r["urls"])
+            for r in records
+        ))
+    proposals = pricing.proposed(report)
+    if proposals:
+        st.markdown("**Proposed for your business** (advice, not a market price)")
+        markdown("\n".join(f"- {p}" for p in proposals))
+
+
+def proof_drawers(proofs):
+    if not proofs:
+        st.markdown("The report has no cited facts.")
+        return
+    st.markdown("Text retrieved from each cited source. Open the source to check it says so.")
+    for fact in proofs:
+        with st.expander(label(f"{fact['competitor'] or 'Market'} · {fact['field']}")):
+            st.text(fact["text"])
+            for proof in fact["proof"]:
+                st.text(proof["passage"] or "No matching passage was found in the retrieved text.")
+                st.link_button("Open source", proof["url"])
+
+
+def show_results(result):
+    report, stages = result["report"], result["stages"]
+    trust_panel(report)
+    downloads(result)
+    names = ["Report", "Competitors", "Prices", "Proof", "Agent findings", "Sources"]
+    report_tab, cards_tab, prices_tab, proof_tab, findings_tab, sources_tab = st.tabs(names)
     with report_tab:
         markdown(mute_not_found(report))
+    with cards_tab:
+        competitor_cards(report, result["prices"])
+    with prices_tab:
+        price_views(report, result["prices"])
+    with proof_tab:
+        proof_drawers(result["proofs"])
     with findings_tab:
         for role, output in stages:
             st.subheader(role)
             markdown(mute_not_found(output))
     with sources_tab:
-        markdown(section(report, "Sources"))
+        markdown(e.section(report, "Sources"))
+
+
+def open_run(name):
+    try:
+        record = runs.load(name)
+    except runs.DamagedRun as error:
+        st.session_state.result = {
+            "stages": [], "report": None, "error": str(error), "failed": None,
+        }
+        return
+    st.session_state.result = {**record, "error": None, "failed": None, "saved_as": name}
+
+
+def past_runs():
+    with st.sidebar:
+        st.subheader("Past runs", anchor=False)
+        saved = runs.list_runs()
+        if not saved:
+            st.markdown("Finished runs will appear here.")
+        for name, title in saved:
+            st.button(label(title), key=f"run-{name}", on_click=open_run, args=(name,))
 
 
 def research(inputs, progress):
@@ -146,11 +268,17 @@ def research(inputs, progress):
 
     draw()
     try:
-        result["report"] = crew.run_research(inputs, on_stage_done=on_stage_done)
+        report = crew.run_research(inputs, on_stage_done=on_stage_done)
+        result.update(runs.build(report, inputs, stages), stages=stages)
     except Exception as error:
         result["failed"] = min(len(stages), len(crew.ROLES) - 1)
         stage = crew.ROLES[result["failed"]]
         result["error"] = redact(f"The {stage} stage failed: {type(error).__name__}: {error}")
+        return
+    try:
+        runs.save(result)
+    except OSError as error:
+        result["save_error"] = redact(f"This run could not be saved: {type(error).__name__}.")
 
 
 def fill_example():
@@ -162,6 +290,7 @@ st.markdown(STYLE, unsafe_allow_html=True)
 st.title("LaunchScout")
 st.markdown("Competitor research for a new business, with a source for every fact.")
 st.button("Try the millet example", on_click=fill_example)
+past_runs()
 
 with st.form("research"):
     left, right = st.columns(2)
@@ -173,6 +302,10 @@ with st.form("research"):
             "Known competitors (optional, one per line or comma separated)", key="competitors"
         ),
     }
+    inputs["depth"] = st.radio(
+        "Research depth", list(crew.DEPTHS), index=1, key="depth", horizontal=True
+    )
+    st.markdown("Quick searches least and costs least. Deep searches most, and takes longest.")
     submitted = st.form_submit_button("Research competitors", type="primary")
 
 progress = st.container(key="progress").empty()
@@ -196,4 +329,6 @@ if result := st.session_state.get("result"):
     if result["error"]:
         st.error(result["error"])
     if result["report"]:
-        show_results(result["stages"], result["report"])
+        if result.get("save_error"):
+            st.warning(result["save_error"])
+        show_results(result)

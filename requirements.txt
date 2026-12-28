@@ -2,4 +2,7 @@ crewai[tools,anthropic,google-genai,litellm]==1.15.54
 crewai-tools==1.15.54
 streamlit==1.68.0
 python-dotenv>=1.2.2,<2
+fpdf2==2.9.0
+uharfbuzz==0.57.0
 pytest>=8
+pypdf==7.4.2  # tests only
